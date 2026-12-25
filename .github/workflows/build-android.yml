@@ -4,11 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'Jimyyy_upload_part1.zip'
-      - 'Jimyyy_upload_part2.zip'
-      - '39908(1).png'
-      - '.github/workflows/build-android.yml'
 
 permissions:
   contents: write
@@ -74,4 +69,5 @@ jobs:
             output/Jimyyy-OFC-GGB.apk
             39908(1).png
           fail_on_unmatched_files: true
-          prerelease: true
+          prerelease: false
+          make_latest: true
