@@ -1,4 +1,4 @@
-name: Prepare Jimyyy OFC GGB APK
+name: Build and Release Jimyyy OFC GGB APK
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
       - '.github/workflows/build-android.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   prepare-apk:
@@ -38,7 +38,7 @@ jobs:
 
           cat work/part1/ebolkpgs.zip.part1 work/part2/ebolkpgs.zip.part2 > output/Jimyyy-OFC-GGB.apk
 
-          # The uploaded file is an APK-format ZIP archive, not Android Studio source.
+          # This validates the recovered APK container; it does not compile source code.
           unzip -t output/Jimyyy-OFC-GGB.apk
           unzip -Z1 output/Jimyyy-OFC-GGB.apk | grep -qx 'AndroidManifest.xml'
           unzip -Z1 output/Jimyyy-OFC-GGB.apk | grep -qx 'classes.dex'
@@ -49,10 +49,22 @@ jobs:
           echo "APK SHA-256:"
           sha256sum output/Jimyyy-OFC-GGB.apk
 
-      - name: Upload recovered APK
+      - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: Jimyyy-OFC-GGB-APK
           path: output/Jimyyy-OFC-GGB.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish APK in GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Jimyyy OFC GGB - Build #${{ github.run_number }}
+          body: |
+            Automated APK package recovery from the repository's uploaded archive parts.
+
+            Note: this release contains the recovered existing APK. It is not a newly compiled or rebranded Android build.
+          files: output/Jimyyy-OFC-GGB.apk
+          fail_on_unmatched_files: true

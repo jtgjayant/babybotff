@@ -2,21 +2,24 @@
 
 Repository for the Jimyyy OFC GGB Android app package.
 
-## Prepare the APK
+## Build, download, and publish the APK
 
-The repository contains the original APK package split into two upload-friendly ZIP files:
+Open **Actions → Build and Release Jimyyy OFC GGB APK → Run workflow**.
 
-- `Jimyyy_upload_part1.zip`
-- `Jimyyy_upload_part2.zip`
+The workflow:
+1. Reconstructs the existing APK from `Jimyyy_upload_part1.zip` and `Jimyyy_upload_part2.zip`.
+2. Checks that the recovered APK archive contains expected Android package entries.
+3. Uploads a temporary workflow artifact named **Jimyyy-OFC-GGB-APK** (kept for 14 days).
+4. Publishes the APK in the repository's **Releases** section with a unique build tag.
 
-GitHub Actions now restores the original APK bytes from these two parts and uploads the result as an artifact named **Jimyyy-OFC-GGB-APK**.
+After the workflow succeeds, download the APK from either:
+- **Actions → successful run → Artifacts**, or
+- **Repository → Releases → latest release → Assets**.
 
-To run it: open **Actions → Prepare Jimyyy OFC GGB APK → Run workflow**. The workflow also runs when either archive or the workflow file changes on `main`.
-
-After a successful run, open the run and download **Jimyyy-OFC-GGB-APK** under Artifacts.
+Each successful workflow run publishes a new release named **Jimyyy OFC GGB - Build #N**.
 
 ## Important distinction
 
-This workflow **recovers the existing APK**; it does not compile Android source code or change the app's internal name, icon, or functionality. The uploaded archive contains an APK package (AndroidManifest.xml, DEX files and META-INF signature), not a complete editable Android Studio project.
+This workflow **recovers and republishes the existing APK**. It does not compile Android source code or change the app's internal name, icon, signing, or functionality. The uploaded archive contains an APK package (AndroidManifest.xml, DEX files and META-INF signature), not a complete editable Android Studio project.
 
-To edit/rebrand and compile the app, the original Android Studio project is still needed. Do not install APKs from sources you do not trust.
+To edit/rebrand and compile the app, the original Android Studio project and authorization to modify it are still needed. Only install APKs from sources you trust.
