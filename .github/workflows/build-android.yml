@@ -1,4 +1,4 @@
-name: Build and Release Jimyyy OFC GGB APK
+name: Validate and Release Jimyyy OFC GGB APK
 
 on:
   workflow_dispatch:
@@ -7,6 +7,7 @@ on:
     paths:
       - 'Jimyyy_upload_part1.zip'
       - 'Jimyyy_upload_part2.zip'
+      - '39908(1).png'
       - '.github/workflows/build-android.yml'
 
 permissions:
@@ -19,10 +20,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Restore original APK from uploaded ZIP parts
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v3
+
+      - name: Restore APK and verify Android package
         shell: bash
         run: |
           set -euo pipefail
+          sdkmanager "build-tools;35.0.0"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p work output
           unzip -q Jimyyy_upload_part1.zip -d work/part1
           unzip -q Jimyyy_upload_part2.zip -d work/part2
@@ -38,33 +44,34 @@ jobs:
 
           cat work/part1/ebolkpgs.zip.part1 work/part2/ebolkpgs.zip.part2 > output/Jimyyy-OFC-GGB.apk
 
-          # This validates the recovered APK container; it does not compile source code.
           unzip -t output/Jimyyy-OFC-GGB.apk
-          unzip -Z1 output/Jimyyy-OFC-GGB.apk | grep -qx 'AndroidManifest.xml'
-          unzip -Z1 output/Jimyyy-OFC-GGB.apk | grep -qx 'classes.dex'
-          unzip -Z1 output/Jimyyy-OFC-GGB.apk | grep -q '^META-INF/'
+          "${BUILD_TOOLS}/aapt" dump badging output/Jimyyy-OFC-GGB.apk | tee output/apk-info.txt
+          "${BUILD_TOOLS}/apksigner" verify --verbose --print-certs output/Jimyyy-OFC-GGB.apk
 
-          echo "Recovered APK size:"
-          ls -lh output/Jimyyy-OFC-GGB.apk
           echo "APK SHA-256:"
           sha256sum output/Jimyyy-OFC-GGB.apk
 
-      - name: Upload APK as workflow artifact
+      - name: Upload APK and brand logo as workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Jimyyy-OFC-GGB-APK
-          path: output/Jimyyy-OFC-GGB.apk
+          name: Jimyyy-OFC-GGB-APK-and-Logo
+          path: |
+            output/Jimyyy-OFC-GGB.apk
+            39908(1).png
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish APK in GitHub Releases
+      - name: Publish APK and logo in GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Jimyyy OFC GGB - Build #${{ github.run_number }}
           body: |
-            Automated APK package recovery from the repository's uploaded archive parts.
+            APK package restored from the supplied archive parts and checked with Android SDK tools.
 
-            Note: this release contains the recovered existing APK. It is not a newly compiled or rebranded Android build.
-          files: output/Jimyyy-OFC-GGB.apk
+            The original uploaded logo is attached separately. The APK itself is not recompiled or rebranded because the original Android Studio source project is not present.
+          files: |
+            output/Jimyyy-OFC-GGB.apk
+            39908(1).png
           fail_on_unmatched_files: true
+          prerelease: true
