@@ -1,4 +1,4 @@
-name: Validate and Release Jimyyy OFC GGB APK
+name: Repair, Sign and Release Jimyyy OFC GGB APK
 
 on:
   workflow_dispatch:
@@ -9,30 +9,26 @@ permissions:
   contents: write
 
 jobs:
-  prepare-apk:
+  repair-and-release:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Locate Android SDK tools on GitHub runner
+      - name: Locate Android SDK tools
         shell: bash
         run: |
           set -euo pipefail
-          echo "ANDROID_HOME=${ANDROID_HOME:-not-set}"
-          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-not-set}"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          test -d "$SDK_ROOT" || { echo "::error::Android SDK directory not found at $SDK_ROOT"; exit 1; }
+          test -d "$SDK_ROOT" || { echo "::error::Android SDK directory not found: $SDK_ROOT"; exit 1; }
           SDKMANAGER="$(find "$SDK_ROOT" -type f -name sdkmanager 2>/dev/null | head -n 1)"
-          test -n "$SDKMANAGER" || { echo "::error::sdkmanager was not found inside $SDK_ROOT"; find "$SDK_ROOT" -maxdepth 4 -type d | head -n 80; exit 1; }
+          test -n "$SDKMANAGER" || { echo "::error::sdkmanager not found"; exit 1; }
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "Found sdkmanager: $SDKMANAGER"
-          "$SDKMANAGER" --version
 
-      - name: Install Android build tools
+      - name: Install Android Build Tools
         shell: bash
         run: |
           set -euo pipefail
@@ -40,45 +36,62 @@ jobs:
           sdkmanager --install "build-tools;35.0.0"
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/zipalign"
 
-      - name: Restore APK and verify Android package
+      - name: Restore APK and inspect package
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p work output
           unzip -q Jimyyy_upload_part1.zip -d work/part1
           unzip -q Jimyyy_upload_part2.zip -d work/part2
-          test -f work/part1/ebolkpgs.zip.part1 || { echo "::error::Part 1 archive is missing ebolkpgs.zip.part1"; exit 1; }
-          test -f work/part2/ebolkpgs.zip.part2 || { echo "::error::Part 2 archive is missing ebolkpgs.zip.part2"; exit 1; }
-          cat work/part1/ebolkpgs.zip.part1 work/part2/ebolkpgs.zip.part2 > output/Jimyyy-OFC-GGB.apk
-          unzip -t output/Jimyyy-OFC-GGB.apk
-          "$BUILD_TOOLS/aapt" dump badging output/Jimyyy-OFC-GGB.apk | tee output/apk-info.txt
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs output/Jimyyy-OFC-GGB.apk
+          test -f work/part1/ebolkpgs.zip.part1 || { echo "::error::Missing first archive part"; exit 1; }
+          test -f work/part2/ebolkpgs.zip.part2 || { echo "::error::Missing second archive part"; exit 1; }
+          cat work/part1/ebolkpgs.zip.part1 work/part2/ebolkpgs.zip.part2 > work/restored-original.apk
+          unzip -t work/restored-original.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging work/restored-original.apk | tee output/apk-info.txt
+          cp work/restored-original.apk output/Jimyyy-OFC-GGB-original.apk
+
+      - name: Align and re-sign APK with a new temporary certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          keytool -genkeypair -v             -keystore work/temporary-release-key.jks             -storepass temp-pass-12345             -keypass temp-pass-12345             -alias jimyyy-ofc-ggb             -keyalg RSA -keysize 2048 -validity 10000             -dname "CN=Jimyyy OFC GGB, OU=App Release, O=Personal, L=Unknown, ST=Unknown, C=IN"
+          "$BT/zipalign" -f -p 4 work/restored-original.apk work/aligned.apk
+          "$BT/apksigner" sign             --ks work/temporary-release-key.jks             --ks-key-alias jimyyy-ofc-ggb             --ks-pass pass:temp-pass-12345             --key-pass pass:temp-pass-12345             --out output/Jimyyy-OFC-GGB.apk             work/aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs output/Jimyyy-OFC-GGB.apk
+          "$BT/aapt" dump badging output/Jimyyy-OFC-GGB.apk | tee output/signed-apk-info.txt
           sha256sum output/Jimyyy-OFC-GGB.apk
 
-      - name: Upload APK and brand logo as workflow artifacts
+      - name: Upload installable APK and logo as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Jimyyy-OFC-GGB-APK-and-Logo
+          name: Jimyyy-OFC-GGB-Signed-APK
           path: |
             output/Jimyyy-OFC-GGB.apk
             39908(1).png
+            output/apk-info.txt
+            output/signed-apk-info.txt
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish APK and logo in GitHub Releases
+      - name: Publish signed APK and logo in GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Jimyyy OFC GGB - Build #${{ github.run_number }}
+          tag_name: signed-build-${{ github.run_number }}
+          name: Jimyyy OFC GGB - Signed Build #${{ github.run_number }}
           body: |
-            APK package restored from the supplied archive parts and checked with Android SDK tools.
+            APK restored from the supplied archive, aligned, re-signed with a newly generated temporary certificate, and verified with Android SDK tools.
 
-            The original uploaded logo is attached separately. The APK itself is not recompiled or rebranded because the original Android Studio source project is not present.
+            IMPORTANT: This uses a fresh temporary signing certificate for this build. It is suitable only as a fresh install/test build; it will not update an installation signed with the original certificate or a different build's temporary certificate. A persistent owner-controlled signing key is required for reliable future updates.
+
+            The APK's app code, internal app label, and launcher icon have not been edited. The supplied logo is attached separately.
           files: |
             output/Jimyyy-OFC-GGB.apk
             39908(1).png
+            output/apk-info.txt
+            output/signed-apk-info.txt
           fail_on_unmatched_files: true
           prerelease: false
           make_latest: true
