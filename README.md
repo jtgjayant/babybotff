@@ -1,26 +1,22 @@
 # Jimyyy OFC GGB
 
-Public repository for the Jimyyy OFC GGB Android app.
+Repository for the Jimyyy OFC GGB Android app package.
 
-## Automatic APK build
+## Prepare the APK
 
-This repository includes a GitHub Actions workflow at `.github/workflows/build-android.yml`.
+The repository contains the original APK package split into two upload-friendly ZIP files:
 
-After the **complete Android Studio source project** is uploaded to the repository root (including `gradlew`, `settings.gradle` or `settings.gradle.kts`, root Gradle build file, and the `app/` module), open **Actions → Build Jimyyy OFC GGB APK → Run workflow**.
+- `Jimyyy_upload_part1.zip`
+- `Jimyyy_upload_part2.zip`
 
-A successful run creates a downloadable artifact named **Jimyyy-OFC-GGB-debug-apk**.
+GitHub Actions now restores the original APK bytes from these two parts and uploads the result as an artifact named **Jimyyy-OFC-GGB-APK**.
 
-The workflow currently builds a debug APK. It does not sign a production release APK.
+To run it: open **Actions → Prepare Jimyyy OFC GGB APK → Run workflow**. The workflow also runs when either archive or the workflow file changes on `main`.
 
-## Important
+After a successful run, open the run and download **Jimyyy-OFC-GGB-APK** under Artifacts.
 
-- `ebolkpgs.zip` is an app/archive file, not a complete editable Android Studio project.
-- Splitting that archive into smaller ZIP files does not turn it into Android source code.
-- The workflow intentionally stops with a clear error until the original Android Studio project is present.
-- Do not commit signing keys, passwords, API keys, or other secrets.
+## Important distinction
 
-## Branding target
+This workflow **recovers the existing APK**; it does not compile Android source code or change the app's internal name, icon, or functionality. The uploaded archive contains an APK package (AndroidManifest.xml, DEX files and META-INF signature), not a complete editable Android Studio project.
 
-- App name: **Jimyyy OFC GGB**
-- Launcher icon: user's supplied lion logo
-- Scope: branding changes while preserving existing app functionality
+To edit/rebrand and compile the app, the original Android Studio project is still needed. Do not install APKs from sources you do not trust.
