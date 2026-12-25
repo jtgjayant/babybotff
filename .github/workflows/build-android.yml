@@ -15,35 +15,46 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Android SDK tools
-        uses: android-actions/setup-android@v3
+      - name: Locate Android SDK tools on GitHub runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "ANDROID_HOME=${ANDROID_HOME:-not-set}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-not-set}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT" || { echo "::error::Android SDK directory not found at $SDK_ROOT"; exit 1; }
+          SDKMANAGER="$(find "$SDK_ROOT" -type f -name sdkmanager 2>/dev/null | head -n 1)"
+          test -n "$SDKMANAGER" || { echo "::error::sdkmanager was not found inside $SDK_ROOT"; find "$SDK_ROOT" -maxdepth 4 -type d | head -n 80; exit 1; }
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "Found sdkmanager: $SDKMANAGER"
+          "$SDKMANAGER" --version
+
+      - name: Install Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "build-tools;35.0.0"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
 
       - name: Restore APK and verify Android package
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "build-tools;35.0.0"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p work output
           unzip -q Jimyyy_upload_part1.zip -d work/part1
           unzip -q Jimyyy_upload_part2.zip -d work/part2
-
-          test -f work/part1/ebolkpgs.zip.part1 || {
-            echo "::error::Part 1 archive is missing ebolkpgs.zip.part1"
-            exit 1
-          }
-          test -f work/part2/ebolkpgs.zip.part2 || {
-            echo "::error::Part 2 archive is missing ebolkpgs.zip.part2"
-            exit 1
-          }
-
+          test -f work/part1/ebolkpgs.zip.part1 || { echo "::error::Part 1 archive is missing ebolkpgs.zip.part1"; exit 1; }
+          test -f work/part2/ebolkpgs.zip.part2 || { echo "::error::Part 2 archive is missing ebolkpgs.zip.part2"; exit 1; }
           cat work/part1/ebolkpgs.zip.part1 work/part2/ebolkpgs.zip.part2 > output/Jimyyy-OFC-GGB.apk
-
           unzip -t output/Jimyyy-OFC-GGB.apk
-          "${BUILD_TOOLS}/aapt" dump badging output/Jimyyy-OFC-GGB.apk | tee output/apk-info.txt
-          "${BUILD_TOOLS}/apksigner" verify --verbose --print-certs output/Jimyyy-OFC-GGB.apk
-
-          echo "APK SHA-256:"
+          "$BUILD_TOOLS/aapt" dump badging output/Jimyyy-OFC-GGB.apk | tee output/apk-info.txt
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs output/Jimyyy-OFC-GGB.apk
           sha256sum output/Jimyyy-OFC-GGB.apk
 
       - name: Upload APK and brand logo as workflow artifacts
