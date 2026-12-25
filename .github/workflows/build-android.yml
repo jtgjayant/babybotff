@@ -1,59 +1,58 @@
-name: Build Jimyyy OFC GGB APK
+name: Prepare Jimyyy OFC GGB APK
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - '**/*.gradle'
-      - '**/*.gradle.kts'
-      - '**/src/**'
-      - 'gradle/**'
-      - 'gradlew'
-      - 'gradle.properties'
+      - 'Jimyyy_upload_part1.zip'
+      - 'Jimyyy_upload_part2.zip'
       - '.github/workflows/build-android.yml'
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  prepare-apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check Android source project
+      - name: Restore original APK from uploaded ZIP parts
         shell: bash
         run: |
-          if [ ! -f gradlew ]; then
-            echo "::error::Android Studio source project is missing. Upload the complete project (including gradlew, settings.gradle(.kts), build.gradle(.kts), and app/). An APK or split ZIP is not source code."
+          set -euo pipefail
+          mkdir -p work output
+          unzip -q Jimyyy_upload_part1.zip -d work/part1
+          unzip -q Jimyyy_upload_part2.zip -d work/part2
+
+          test -f work/part1/ebolkpgs.zip.part1 || {
+            echo "::error::Part 1 archive is missing ebolkpgs.zip.part1"
             exit 1
-          fi
-          if [ ! -d app/src ]; then
-            echo "::error::Expected app/src directory was not found. Check that the Android app module is named app."
+          }
+          test -f work/part2/ebolkpgs.zip.part2 || {
+            echo "::error::Part 2 archive is missing ebolkpgs.zip.part2"
             exit 1
-          fi
+          }
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
+          cat work/part1/ebolkpgs.zip.part1 work/part2/ebolkpgs.zip.part2 > output/Jimyyy-OFC-GGB.apk
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+          # The uploaded file is an APK-format ZIP archive, not Android Studio source.
+          unzip -t output/Jimyyy-OFC-GGB.apk
+          unzip -Z1 output/Jimyyy-OFC-GGB.apk | grep -qx 'AndroidManifest.xml'
+          unzip -Z1 output/Jimyyy-OFC-GGB.apk | grep -qx 'classes.dex'
+          unzip -Z1 output/Jimyyy-OFC-GGB.apk | grep -q '^META-INF/'
 
-      - name: Build debug APK
-        run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
+          echo "Recovered APK size:"
+          ls -lh output/Jimyyy-OFC-GGB.apk
+          echo "APK SHA-256:"
+          sha256sum output/Jimyyy-OFC-GGB.apk
 
-      - name: Upload APK artifact
+      - name: Upload recovered APK
         uses: actions/upload-artifact@v4
         with:
-          name: Jimyyy-OFC-GGB-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: Jimyyy-OFC-GGB-APK
+          path: output/Jimyyy-OFC-GGB.apk
           if-no-files-found: error
           retention-days: 14
