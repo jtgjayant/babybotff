@@ -1,0 +1,59 @@
+name: Build Jimyyy OFC GGB APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.gradle'
+      - '**/*.gradle.kts'
+      - '**/src/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradle.properties'
+      - '.github/workflows/build-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Check Android source project
+        shell: bash
+        run: |
+          if [ ! -f gradlew ]; then
+            echo "::error::Android Studio source project is missing. Upload the complete project (including gradlew, settings.gradle(.kts), build.gradle(.kts), and app/). An APK or split ZIP is not source code."
+            exit 1
+          fi
+          if [ ! -d app/src ]; then
+            echo "::error::Expected app/src directory was not found. Check that the Android app module is named app."
+            exit 1
+          fi
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build debug APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jimyyy-OFC-GGB-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
